@@ -32,7 +32,7 @@ O PX4 usa uXRCE-DDS para expor parte dos tópicos uORB em ROS 2, mas **não publ
 | Saída | `/agrodt/ndvi/mosaics/summary` | `std_msgs/msg/String` (JSON v1) | reliable, transient_local |
 | Saída | `/agrodt/ndvi/mosaics/map` | `sensor_msgs/msg/Image` (`32FC1`) | sensor_data (best_effort, volatile) |
 
-Os resumos incluem `flight_id`, `capture_id` (quando aplicável), dimensões e média NDVI. O resumo de ortomosaico inclui CRS e transformação afim quando o GeoTIFF está disponível. **A mensagem Image não carrega um CRS sozinha:** para georreferenciamento use o GeoTIFF original e os dados de projeção. Sem registro de coordenadas não publique comandos de navegação para o Husky.
+Os resumos incluem `flight_id`, `capture_id` (quando aplicável), `published_stamp` (para correlacionar com `Image.header.stamp`), dimensões e média NDVI. O resumo de ortomosaico inclui CRS e transformação afim quando o GeoTIFF está disponível. **A mensagem Image não carrega um CRS sozinha:** para georreferenciamento use o GeoTIFF original e os dados de projeção. Sem registro de coordenadas não publique comandos de navegação para o Husky.
 
 ### Contrato de entrada
 
@@ -65,7 +65,7 @@ export AGRODT_API_KEY="agrodt-teste-123"  # deve ser identica à usada no app.py
 python dds_ros2_bridge.py --flight-id voo_dds_01
 ```
 
-O comando acima não inicia o WebODM nem o site. Caso a ponte falhe em `import rclpy`, confira `source /opt/ros/jazzy/setup.bash` e a utilização do `.venv-dds` com `--system-site-packages`.
+O comando acima não inicia o WebODM nem o site. Para receber imagens via DDS, o nó de câmera deve publicar bandas RED e NIR com exatamente o mesmo timestamp. Não existe publicação automática de imagens multiespectrais pelo PX4. Caso a ponte falhe em `import rclpy`, confira `source /opt/ros/jazzy/setup.bash` e a utilização do `.venv-dds` com `--system-site-packages`.
 
 **Para somente publicar resultados de testes manuais feitos pelo site**, sem precisar de câmera ROS 2:
 
@@ -107,7 +107,7 @@ Se você estiver reutilizando a missão Bürgewald, o GeoTIFF gerado pelo WebODM
 ```bash
 cd ~/AgroDT/ndvi
 source .venv/bin/activate
-python -m unittest tests.test_dds_bridge -v
+python -m unittest discover -s tests -p test_dds_bridge.py -v
 python -m unittest discover -s tests -v
 ```
 
