@@ -14,6 +14,7 @@ from pathlib import Path
 import sqlite3
 import threading
 import time
+from urllib.parse import urlsplit
 
 import numpy as np
 from dds_contract import capture_id, capture_key, decode_ros_image, image_to_tiff, ndvi_to_ros_image, validate_flight_id
@@ -62,8 +63,14 @@ def run():
     validate_flight_id(args.flight_id)
     if args.max_map_mib <= 0:
         parser.error("--max-map-mib deve ser positivo")
-    if not args.api_url.startswith("http://127.0.0.1:"):
-        parser.error("Por seguranca, --api-url deve apontar para 127.0.0.1")
+    try:
+        endpoint = urlsplit(args.api_url)
+        if (endpoint.scheme != "http" or endpoint.hostname != "127.0.0.1"
+                or not endpoint.port or endpoint.username or endpoint.password
+                or endpoint.path not in ("", "/") or endpoint.query or endpoint.fragment):
+            raise ValueError()
+    except ValueError:
+        parser.error("Por seguranca, --api-url deve ser http://127.0.0.1:PORTA")
     api_key = os.environ.get("AGRODT_API_KEY", "")
     if not args.publish_only and not api_key:
         parser.error("Configure AGRODT_API_KEY para habilitar recebimento de imagens DDS")
@@ -154,8 +161,7 @@ def run():
             finally:
                 self.upload_lock.release()
 
-        def publish_map(self, publisher, values, frame_id=""):
-            stamp = self.get_clock().now().to_msg()
+        def publish_map(self, publisher, values, stamp, frame_id=""):
             fields = ndvi_to_ros_image(values, stamp, frame_id)
             msg = RosImage()
             msg.header.stamp = fields["stamp"]
@@ -177,9 +183,12 @@ def run():
                 try:
                     values = np.load(path, allow_pickle=False, mmap_mode="r")
                     map_sent = values.ndim == 2 and values.nbytes <= self.max_map_bytes
+                    publish_stamp = self.get_clock().now().to_msg()
                     if map_sent:
-                        self.publish_map(self.capture_map_pub, values)
+                        self.publish_map(self.capture_map_pub, values, publish_stamp)
                     meta = {"schema_version": 1, "kind": "capture", "flight_id": key[0],
+                            "published_stamp": {"sec": publish_stamp.sec,
+                                                "nanosec": publish_stamp.nanosec},
                             "capture_id": key[1], "mean_ndvi": item["mean_ndvi"],
                             "valid_pixels": item["valid_pixels"], "width": item["width"],
                             "height": item["height"], "map_published": map_sent,
@@ -200,6 +209,9 @@ def run():
                         "width": report.get("width"), "height": report.get("height"),
                         "red_band": report.get("red_band"), "nir_band": report.get("nir_band"),
                         "map_published": False}
+                publish_stamp = self.get_clock().now().to_msg()
+                meta["published_stamp"] = {"sec": publish_stamp.sec,
+                                           "nanosec": publish_stamp.nanosec}
                 if geotiff.is_file():
                     try:
                         import rasterio
@@ -209,7 +221,7 @@ def run():
                             meta["nodata"] = src.nodata
                             if src.width * src.height * 4 <= self.max_map_bytes:
                                 values = src.read(1, masked=True).filled(np.nan)
-                                self.publish_map(self.mosaic_map_pub, values)
+                                self.publish_map(self.mosaic_map_pub, values, publish_stamp)
                                 meta["map_published"] = True
                     except (ImportError, ValueError, OSError, RuntimeError) as exc:
                         self.get_logger().warning(f"Mapa georreferenciado nao enviado: {exc}")
