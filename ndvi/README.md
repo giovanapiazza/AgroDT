@@ -10,6 +10,7 @@ Este é o módulo NDVI **atual** do repositório AgroDT. O servidor `app.py` man
 | `image_importer.py` | Reconhecimento e associação de bandas de sensores diferentes |
 | `simular_drone.py` / `send_capture.py` | Envio automático e manual de capturas por HTTP |
 | `webodm_ortomosaico.py` | Cliente da API WebODM e comandos pelo terminal |
+| `dds_ros2_bridge.py` / `dds_contract.py` | Ponte opcional ROS 2/DDS: recebe RED/NIR e publica NDVI para outros nós ROS 2 |
 | `orthomosaic_dashboard.py` | Orquestra tarefas WebODM pelo site e retoma acompanhamento |
 | `orthomosaic_catalog.py` | Lista mosaicos e cria prévias PNG |
 | `orthomosaic_ndvi.py` | NDVI GeoTIFF georreferenciado por blocos, com NoData |
@@ -48,6 +49,12 @@ python app.py
 ```
 
 Acesse http://127.0.0.1:8765 (Ctrl+Shift+R). A senha do WebODM permanece no backend; a interface pede somente a chave local da API AgroDT.
+
+## Integração opcional ROS 2 / DDS
+
+O NDVI pode se comunicar por tópicos ROS 2/DDS com o drone e com o Husky A300 sem substituir o servidor local, os testes manuais nem o WebODM. O bridge `dds_ros2_bridge.py` recebe pares `sensor_msgs/Image` RED/NIR com timestamps sincronizados, envia ao receptor NDVI local e publica mapas `32FC1` e resumos. Também publica resultados de ortomosaicos já calculados.
+
+**Para rodar a ponte ROS 2 em outro terminal**, siga o guia completo [Integração DDS/ROS 2](DDS_ROS2.md). A ponte é opcional, não inicia automaticamente com o site e requer ROS 2 Jazzy e um nó de câmera que publique as bandas espectrais (o PX4 não faz isso sozinho). Os testes automatizados de contrato não validam por si só a comunicação ROS 2 real entre máquinas.
 
 ## Sessão sempre vazia ao iniciar
 
